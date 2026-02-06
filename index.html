@@ -1,0 +1,733 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import { 
+  Wallet, TrendingUp, TrendingDown, AlertTriangle, 
+  CreditCard, Calculator, Moon, Sun, Plus, Trash2, 
+  Lightbulb, ArrowRight, PiggyBank, Target, Menu, X
+} from 'lucide-react';
+import { 
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer, 
+  PieChart, Pie, Cell 
+} from 'recharts';
+
+// --- Utilitários de Design ---
+
+const COLORS = {
+  primary: '#3b82f6',   // Blue 500
+  success: '#10b981',   // Emerald 500
+  danger: '#ef4444',    // Red 500
+  warning: '#f59e0b',   // Amber 500
+  dark: '#0f172a',      // Slate 900
+  light: '#f8fafc',     // Slate 50
+};
+
+const formatCurrency = (value) => {
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL'
+  }).format(value);
+};
+
+// --- Componentes de UI Reutilizáveis ---
+
+const Card = ({ children, className = "", noPadding = false }) => (
+  <div className={`bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 transition-all duration-300 hover:shadow-md ${noPadding ? '' : 'p-6'} ${className}`}>
+    {children}
+  </div>
+);
+
+const Button = ({ children, onClick, variant = "primary", className = "", type = "button", icon: Icon }) => {
+  const base = "px-5 py-2.5 rounded-lg font-medium transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed";
+  const styles = {
+    primary: "bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20",
+    secondary: "bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-500/20",
+    outline: "border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700",
+    danger: "bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 border border-transparent hover:border-red-200 dark:hover:border-red-800",
+    ghost: "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+  };
+  return (
+    <button type={type} onClick={onClick} className={`${base} ${styles[variant]} ${className}`}>
+      {Icon && <Icon size={18} />}
+      {children}
+    </button>
+  );
+};
+
+const InputGroup = ({ label, children }) => (
+  <div className="space-y-1.5">
+    <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider ml-1">
+      {label}
+    </label>
+    {children}
+  </div>
+);
+
+const StyledInput = (props) => (
+  <input 
+    {...props}
+    className="w-full px-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all placeholder:text-slate-400"
+  />
+);
+
+const StyledSelect = (props) => (
+  <div className="relative">
+    <select 
+      {...props}
+      className="w-full px-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all appearance-none cursor-pointer"
+    />
+    <div className="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-slate-500">
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+    </div>
+  </div>
+);
+
+// --- Componente Principal ---
+
+export default function App() {
+  const [darkMode, setDarkMode] = useState(false);
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Inicializa Dark Mode baseado na preferência do sistema ou padrão
+  useEffect(() => {
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+      setDarkMode(true);
+    }
+  }, []);
+
+  // Estado (Dados Mockados)
+  const [transactions, setTransactions] = useState([
+    { id: 1, desc: 'Salário Mensal', amount: 5000, type: 'income', category: 'Essencial', date: '2024-02-01' },
+    { id: 2, desc: 'Aluguel Apartamento', amount: 2000, type: 'expense', category: 'Essencial', date: '2024-02-05' },
+    { id: 3, desc: 'Jantar Comemorativo', amount: 350, type: 'expense', category: 'Supérfluo', date: '2024-02-10' },
+    { id: 4, desc: 'Projeto Freelance', amount: 1200, type: 'income', category: 'Extra', date: '2024-02-12' },
+    { id: 5, desc: 'Supermercado', amount: 800, type: 'expense', category: 'Essencial', date: '2024-02-15' },
+  ]);
+
+  const [debts, setDebts] = useState([
+    { id: 1, name: 'Cartão de Crédito', value: 3000, interest: 14.0, due: '2024-02-15' },
+    { id: 2, name: 'Empréstimo Pessoal', value: 5000, interest: 2.5, due: '2024-03-10' },
+  ]);
+
+  // Lógica Financeira (useMemo)
+  const summary = useMemo(() => {
+    const income = transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+    const expense = transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+    const balance = income - expense;
+    const savingsRate = income > 0 ? ((income - expense) / income) * 100 : 0;
+    
+    let health = balance >= 0 ? 'superavit' : 'deficit';
+    let tip = "";
+    
+    if (health === 'deficit') {
+      tip = "Alerta Vermelho: Seus gastos superam a renda. Corte gastos supérfluos imediatamente para evitar o efeito bola de neve.";
+    } else if (savingsRate < 10) {
+      tip = "Atenção: Você está no azul, mas poupando muito pouco. Tente reduzir gastos variáveis.";
+    } else if (savingsRate < 20) {
+      tip = "Bom caminho! Você está poupando, mas o ideal é investir pelo menos 20% da sua renda.";
+    } else {
+      tip = "Excelente! Você tem um superávit saudável. Considere abater a dívida com maior juros agora mesmo.";
+    }
+
+    return { income, expense, balance, health, tip, savingsRate };
+  }, [transactions]);
+
+  const sortedDebts = useMemo(() => {
+    return [...debts].sort((a, b) => b.interest - a.interest);
+  }, [debts]);
+
+  // Manipuladores
+  const addTransaction = (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    const newTrans = {
+      id: Date.now(),
+      desc: formData.get('desc'),
+      amount: parseFloat(formData.get('amount')),
+      type: formData.get('type'),
+      category: formData.get('category'),
+      date: new Date().toISOString().split('T')[0]
+    };
+    setTransactions([newTrans, ...transactions]);
+    e.target.reset();
+  };
+
+  const deleteTransaction = (id) => {
+    setTransactions(transactions.filter(t => t.id !== id));
+  };
+
+  const addDebt = (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    const newDebt = {
+      id: Date.now(),
+      name: formData.get('name'),
+      value: parseFloat(formData.get('value')),
+      interest: parseFloat(formData.get('interest')),
+      due: formData.get('due')
+    };
+    setDebts([...debts, newDebt]);
+    e.target.reset();
+  };
+
+  const removeDebt = (id) => {
+    setDebts(debts.filter(d => d.id !== id));
+  };
+
+  // --- Sub-componentes de Conteúdo ---
+
+  const Dashboard = () => {
+    const pieData = [
+      { name: 'Essencial', value: transactions.filter(t => t.category === 'Essencial' && t.type === 'expense').reduce((a,b)=>a+b.amount,0) },
+      { name: 'Supérfluo', value: transactions.filter(t => t.category === 'Supérfluo' && t.type === 'expense').reduce((a,b)=>a+b.amount,0) },
+      { name: 'Extra', value: transactions.filter(t => t.category === 'Extra' && t.type === 'expense').reduce((a,b)=>a+b.amount,0) },
+    ].filter(d => d.value > 0);
+
+    const PIE_COLORS = [COLORS.primary, COLORS.danger, COLORS.warning];
+
+    return (
+      <div className="space-y-8 animate-fade-in">
+        {/* Cards de Resumo */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <Card className="relative overflow-hidden border-l-4 border-l-emerald-500">
+            <div className="flex justify-between items-start z-10 relative">
+              <div>
+                <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Receitas Totais</p>
+                <p className="text-3xl font-bold text-slate-800 dark:text-white tabular-nums tracking-tight">
+                  {formatCurrency(summary.income)}
+                </p>
+              </div>
+              <div className="p-2 bg-emerald-100 dark:bg-emerald-900/30 rounded-lg">
+                <TrendingUp className="text-emerald-600 dark:text-emerald-400" size={24} />
+              </div>
+            </div>
+            {/* Background Decorativo */}
+            <div className="absolute -bottom-4 -right-4 text-emerald-500/5 dark:text-emerald-500/10">
+              <TrendingUp size={120} />
+            </div>
+          </Card>
+
+          <Card className="relative overflow-hidden border-l-4 border-l-red-500">
+            <div className="flex justify-between items-start z-10 relative">
+              <div>
+                <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Despesas Totais</p>
+                <p className="text-3xl font-bold text-slate-800 dark:text-white tabular-nums tracking-tight">
+                  {formatCurrency(summary.expense)}
+                </p>
+              </div>
+              <div className="p-2 bg-red-100 dark:bg-red-900/30 rounded-lg">
+                <TrendingDown className="text-red-600 dark:text-red-400" size={24} />
+              </div>
+            </div>
+             <div className="absolute -bottom-4 -right-4 text-red-500/5 dark:text-red-500/10">
+              <TrendingDown size={120} />
+            </div>
+          </Card>
+
+          <Card className={`relative overflow-hidden border-l-4 ${summary.balance >= 0 ? 'border-l-blue-500' : 'border-l-red-600'}`}>
+            <div className="flex justify-between items-start z-10 relative">
+              <div>
+                <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">Saldo Atual</p>
+                <p className={`text-3xl font-bold tabular-nums tracking-tight ${summary.balance >= 0 ? 'text-blue-600 dark:text-blue-400' : 'text-red-600 dark:text-red-400'}`}>
+                  {formatCurrency(summary.balance)}
+                </p>
+                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full mt-2 inline-block ${summary.balance >= 0 ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' : 'bg-red-100 text-red-700'}`}>
+                  {summary.savingsRate.toFixed(1)}% de economia
+                </span>
+              </div>
+              <div className="p-2 bg-slate-100 dark:bg-slate-800 rounded-lg">
+                <Wallet className="text-slate-600 dark:text-slate-300" size={24} />
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        {/* Dica de Especialista */}
+        <div className="bg-amber-50 dark:bg-amber-900/10 p-5 rounded-xl border border-amber-200 dark:border-amber-800/30 flex gap-4 items-start shadow-sm">
+          <div className="bg-amber-100 dark:bg-amber-900/40 p-2 rounded-full shrink-0">
+            <Lightbulb className="text-amber-600 dark:text-amber-400" size={20} />
+          </div>
+          <div>
+            <h4 className="font-bold text-amber-800 dark:text-amber-200 text-sm uppercase tracking-wide mb-1">Análise Inteligente</h4>
+            <p className="text-amber-900/80 dark:text-amber-100/80 text-sm leading-relaxed">{summary.tip}</p>
+          </div>
+        </div>
+
+        {/* Gráficos e Ações */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          
+          {/* Coluna Esquerda: Gráfico e Lista */}
+          <div className="lg:col-span-8 space-y-8">
+            <Card>
+              <div className="flex justify-between items-center mb-6">
+                 <h3 className="font-bold text-lg text-slate-800 dark:text-white flex items-center gap-2">
+                  <Target className="text-blue-500" size={20}/>
+                  Composição de Gastos
+                </h3>
+              </div>
+              <div className="h-72 w-full">
+                {pieData.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie 
+                        data={pieData} 
+                        innerRadius={80} 
+                        outerRadius={100} 
+                        paddingAngle={5} 
+                        dataKey="value"
+                        stroke="none"
+                      >
+                        {pieData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <RechartsTooltip 
+                        contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                        formatter={(value) => formatCurrency(value)}
+                      />
+                      <Legend verticalAlign="bottom" height={36}/>
+                    </PieChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-full flex flex-col items-center justify-center text-slate-400">
+                    <PieChart size={48} className="mb-2 opacity-50"/>
+                    <p>Sem dados de despesas</p>
+                  </div>
+                )}
+              </div>
+            </Card>
+
+            <div className="space-y-4">
+              <h3 className="font-bold text-lg text-slate-800 dark:text-white px-1">Últimas Transações</h3>
+              {transactions.length === 0 ? (
+                <div className="text-center py-10 text-slate-500 bg-slate-50 dark:bg-slate-900 rounded-xl border border-dashed border-slate-300 dark:border-slate-700">
+                  Nenhuma transação registrada.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {transactions.map(t => (
+                    <div key={t.id} className="group bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-100 dark:border-slate-700 hover:shadow-md transition-all flex justify-between items-center">
+                      <div className="flex items-center gap-4">
+                        <div className={`w-10 h-10 rounded-full flex items-center justify-center ${t.type === 'income' ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30' : 'bg-red-100 text-red-600 dark:bg-red-900/30'}`}>
+                          {t.type === 'income' ? <TrendingUp size={18} /> : <TrendingDown size={18} />}
+                        </div>
+                        <div>
+                          <p className="font-bold text-slate-800 dark:text-slate-100">{t.desc}</p>
+                          <div className="flex gap-2 text-xs text-slate-500 dark:text-slate-400">
+                            <span>{t.category}</span>
+                            <span>•</span>
+                            <span>{new Date(t.date).toLocaleDateString('pt-BR')}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right flex items-center gap-4">
+                        <p className={`font-bold tabular-nums ${t.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                          {t.type === 'income' ? '+' : '-'} {formatCurrency(t.amount)}
+                        </p>
+                        <button 
+                          onClick={() => deleteTransaction(t.id)}
+                          className="text-slate-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100 p-1"
+                          title="Remover"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Coluna Direita: Formulário */}
+          <div className="lg:col-span-4">
+            <Card className="sticky top-24">
+              <h3 className="font-bold text-lg text-slate-800 dark:text-white mb-6 flex items-center gap-2">
+                <Plus className="bg-blue-600 text-white rounded-md p-0.5" size={20} />
+                Nova Transação
+              </h3>
+              <form onSubmit={addTransaction} className="space-y-5">
+                <InputGroup label="Descrição">
+                  <StyledInput name="desc" required placeholder="Ex: Supermercado" />
+                </InputGroup>
+                
+                <InputGroup label="Valor (R$)">
+                  <StyledInput name="amount" type="number" step="0.01" required placeholder="0,00" />
+                </InputGroup>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <InputGroup label="Tipo">
+                    <StyledSelect name="type">
+                      <option value="expense">Despesa</option>
+                      <option value="income">Receita</option>
+                    </StyledSelect>
+                  </InputGroup>
+                  <InputGroup label="Categoria">
+                    <StyledSelect name="category">
+                      <option value="Essencial">Essencial</option>
+                      <option value="Supérfluo">Supérfluo</option>
+                      <option value="Extra">Extra</option>
+                    </StyledSelect>
+                  </InputGroup>
+                </div>
+
+                <Button type="submit" className="w-full justify-center mt-2">
+                  Adicionar Lançamento
+                </Button>
+              </form>
+            </Card>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const DebtManager = () => (
+    <div className="space-y-8 animate-fade-in">
+      <div className="bg-gradient-to-r from-slate-900 to-slate-800 dark:from-slate-800 dark:to-slate-900 rounded-2xl p-8 text-white shadow-xl relative overflow-hidden">
+        <div className="relative z-10 max-w-2xl">
+          <div className="flex items-center gap-3 mb-4">
+             <div className="p-2 bg-yellow-500/20 rounded-lg backdrop-blur-sm border border-yellow-500/30">
+               <AlertTriangle className="text-yellow-400" size={24} /> 
+             </div>
+             <h2 className="text-2xl font-bold">Estratégia Avalanche</h2>
+          </div>
+          <p className="text-slate-300 leading-relaxed mb-6">
+            O sistema organiza automaticamente suas dívidas priorizando aquelas com <strong>maiores taxas de juros</strong>. 
+            Esta é a forma matematicamente mais eficiente de sair do vermelho.
+          </p>
+          <div className="flex gap-4">
+             <div className="bg-white/10 backdrop-blur-md rounded-lg p-3 border border-white/10">
+               <p className="text-xs text-slate-400 uppercase tracking-wider mb-1">Total em Dívidas</p>
+               <p className="text-2xl font-bold text-white tabular-nums">
+                 {formatCurrency(debts.reduce((acc, d) => acc + d.value, 0))}
+               </p>
+             </div>
+          </div>
+        </div>
+        {/* Decorative Circles */}
+        <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none"></div>
+        <div className="absolute bottom-0 left-0 w-48 h-48 bg-purple-500/10 rounded-full blur-3xl -ml-10 -mb-10 pointer-events-none"></div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="lg:col-span-8 space-y-4">
+          <h3 className="font-bold text-slate-700 dark:text-slate-200 px-1">Plano de Pagamento</h3>
+          {debts.length === 0 ? (
+            <div className="flex flex-col items-center justify-center p-12 bg-white dark:bg-slate-800 rounded-xl border border-dashed border-slate-300 dark:border-slate-700">
+               <PiggyBank size={48} className="text-emerald-500 mb-4" />
+               <p className="text-lg font-medium text-slate-700 dark:text-white">Parabéns!</p>
+               <p className="text-slate-500">Você não possui dívidas cadastradas.</p>
+            </div>
+          ) : (
+            sortedDebts.map((debt, index) => (
+              <div key={debt.id} className={`relative bg-white dark:bg-slate-800 rounded-xl p-6 border transition-all ${index === 0 ? 'border-red-500 shadow-red-500/10 shadow-lg ring-1 ring-red-500/50' : 'border-slate-200 dark:border-slate-700'}`}>
+                {index === 0 && (
+                  <div className="absolute -top-3 left-6 bg-red-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow-sm flex items-center gap-1">
+                    <AlertTriangle size={12} /> PRIORIDADE MÁXIMA
+                  </div>
+                )}
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mt-2">
+                  <div>
+                    <h3 className="font-bold text-lg text-slate-800 dark:text-white flex items-center gap-2">
+                      {debt.name}
+                    </h3>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                      Vencimento: {new Date(debt.due).toLocaleDateString('pt-BR')}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end">
+                    <div className="text-right">
+                      <p className="font-bold text-xl text-slate-800 dark:text-white tabular-nums">
+                        {formatCurrency(debt.value)}
+                      </p>
+                      <p className="text-sm font-medium text-red-500 bg-red-50 dark:bg-red-900/20 px-2 py-0.5 rounded inline-block mt-1">
+                        {debt.interest}% a.m.
+                      </p>
+                    </div>
+                    <button 
+                      onClick={() => removeDebt(debt.id)}
+                      className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                    >
+                      <Trash2 size={20} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="lg:col-span-4">
+          <Card className="sticky top-24">
+            <h3 className="font-bold text-lg text-slate-800 dark:text-white mb-6">Adicionar Dívida</h3>
+            <form onSubmit={addDebt} className="space-y-5">
+              <InputGroup label="Nome da Dívida">
+                <StyledInput name="name" required placeholder="Ex: Cartão Visa" />
+              </InputGroup>
+              
+              <InputGroup label="Valor Total (R$)">
+                <StyledInput name="value" type="number" step="0.01" required placeholder="0,00" />
+              </InputGroup>
+
+              <div className="grid grid-cols-2 gap-4">
+                <InputGroup label="Juros Mensais (%)">
+                  <StyledInput name="interest" type="number" step="0.1" required placeholder="0.0" className="text-red-600 font-medium" />
+                </InputGroup>
+                <InputGroup label="Vencimento">
+                  <StyledInput name="due" type="date" required />
+                </InputGroup>
+              </div>
+
+              <Button type="submit" className="w-full justify-center mt-2" variant="danger">
+                Registrar Dívida
+              </Button>
+            </form>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+
+  const RotativoCalculator = () => {
+    const [simData, setSimData] = useState({ debt: 3000, cardRate: 14.5, loanRate: 3.5, months: 12 });
+    
+    const calculateProjection = () => {
+      const cardTotal = simData.debt * Math.pow((1 + simData.cardRate/100), simData.months);
+      const loanTotal = simData.debt * Math.pow((1 + simData.loanRate/100), simData.months);
+      const savings = cardTotal - loanTotal;
+      return { cardTotal, loanTotal, savings };
+    };
+
+    const projection = calculateProjection();
+    const data = [
+      { name: 'Empréstimo Barato', valor: projection.loanTotal },
+      { name: 'Rotativo Cartão', valor: projection.cardTotal },
+    ];
+
+    return (
+      <div className="space-y-8 animate-fade-in">
+        <div className="text-center max-w-2xl mx-auto mb-8">
+          <h2 className="text-2xl font-bold text-slate-800 dark:text-white mb-2">Simulador de Troca de Dívida</h2>
+          <p className="text-slate-500 dark:text-slate-400">
+            Compare quanto você pagaria mantendo a dívida no rotativo do cartão versus pegando um empréstimo com juros menores para quitá-la à vista.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          {/* Inputs */}
+          <div className="lg:col-span-4 space-y-6">
+            <Card>
+              <h3 className="font-bold text-slate-700 dark:text-slate-200 mb-6 flex items-center gap-2 border-b border-slate-100 dark:border-slate-700 pb-4">
+                <Calculator size={20} className="text-blue-500" /> Parâmetros da Simulação
+              </h3>
+              <div className="space-y-5">
+                <InputGroup label="Dívida Atual (R$)">
+                  <StyledInput 
+                    type="number" 
+                    value={simData.debt} 
+                    onChange={e => setSimData({...simData, debt: +e.target.value})} 
+                  />
+                </InputGroup>
+                
+                <div className="p-4 bg-red-50 dark:bg-red-900/10 rounded-lg border border-red-100 dark:border-red-900/30">
+                  <InputGroup label="Juros Rotativo (% a.m.)">
+                    <div className="flex items-center gap-2">
+                      <CreditCard className="text-red-500" size={16}/>
+                      <input 
+                        type="number" 
+                        value={simData.cardRate} 
+                        onChange={e => setSimData({...simData, cardRate: +e.target.value})} 
+                        className="bg-transparent font-bold text-red-600 outline-none w-full border-b border-red-200 dark:border-red-800 focus:border-red-500"
+                      />
+                    </div>
+                  </InputGroup>
+                </div>
+
+                <div className="p-4 bg-emerald-50 dark:bg-emerald-900/10 rounded-lg border border-emerald-100 dark:border-emerald-900/30">
+                  <InputGroup label="Juros Empréstimo (% a.m.)">
+                    <div className="flex items-center gap-2">
+                       <PiggyBank className="text-emerald-500" size={16}/>
+                       <input 
+                        type="number" 
+                        value={simData.loanRate} 
+                        onChange={e => setSimData({...simData, loanRate: +e.target.value})} 
+                        className="bg-transparent font-bold text-emerald-600 outline-none w-full border-b border-emerald-200 dark:border-emerald-800 focus:border-emerald-500"
+                      />
+                    </div>
+                  </InputGroup>
+                </div>
+
+                <div className="pt-4">
+                  <div className="flex justify-between mb-2">
+                     <label className="text-xs font-semibold text-slate-500 uppercase">Prazo de Pagamento</label>
+                     <span className="text-xs font-bold text-blue-600 dark:text-blue-400">{simData.months} meses</span>
+                  </div>
+                  <input 
+                    type="range" 
+                    min="1" 
+                    max="36" 
+                    value={simData.months} 
+                    onChange={e => setSimData({...simData, months: +e.target.value})} 
+                    className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                  />
+                </div>
+              </div>
+            </Card>
+          </div>
+
+          {/* Resultados */}
+          <div className="lg:col-span-8 space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+               <Card className="flex flex-col justify-center items-center bg-slate-900 text-white border-none">
+                  <p className="text-slate-400 text-sm font-medium mb-1">Economia Projetada</p>
+                  <p className="text-4xl font-bold text-emerald-400 mb-2 tabular-nums">
+                    {formatCurrency(projection.savings)}
+                  </p>
+                  <p className="text-xs text-slate-500 text-center max-w-[200px]">
+                    Valor salvo em juros ao optar pelo empréstimo mais barato.
+                  </p>
+               </Card>
+               <Card>
+                 <div className="flex flex-col h-full justify-center">
+                   <div className="flex justify-between items-center mb-2 border-b border-slate-100 dark:border-slate-700 pb-2">
+                     <span className="text-sm text-slate-500">Custo no Rotativo</span>
+                     <span className="font-bold text-red-500 tabular-nums">{formatCurrency(projection.cardTotal)}</span>
+                   </div>
+                   <div className="flex justify-between items-center mb-2 border-b border-slate-100 dark:border-slate-700 pb-2">
+                     <span className="text-sm text-slate-500">Custo com Empréstimo</span>
+                     <span className="font-bold text-emerald-500 tabular-nums">{formatCurrency(projection.loanTotal)}</span>
+                   </div>
+                   <div className="mt-2 text-xs text-slate-400">
+                     *Cálculo baseado em juros compostos.
+                   </div>
+                 </div>
+               </Card>
+            </div>
+
+            <Card className="h-[300px]">
+               <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data} layout="vertical" margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#94a3b8" opacity={0.2} />
+                  <XAxis type="number" hide />
+                  <YAxis dataKey="name" type="category" width={120} tick={{fill: '#64748b', fontSize: 12}} />
+                  <RechartsTooltip 
+                    cursor={{fill: 'transparent'}}
+                    contentStyle={{ backgroundColor: '#1e293b', border: 'none', color: '#fff', borderRadius: '8px' }}
+                    formatter={(value) => formatCurrency(value)}
+                  />
+                  <Bar dataKey="valor" radius={[0, 4, 4, 0]} barSize={40}>
+                    {data.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={index === 0 ? COLORS.success : COLORS.danger} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </Card>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // --- Layout Principal ---
+
+  return (
+    <div className={`${darkMode ? 'dark' : ''} flex min-h-screen bg-slate-50 dark:bg-slate-950 font-sans transition-colors duration-500`}>
+      <div className="w-full text-slate-900 dark:text-slate-100">
+        
+        {/* Navbar */}
+        <nav className="sticky top-0 z-50 w-full backdrop-blur-xl bg-white/80 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 transition-colors duration-300">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center justify-between h-16">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-blue-700 rounded-xl flex items-center justify-center text-white shadow-lg shadow-blue-500/30">
+                  <Wallet size={22} />
+                </div>
+                <div>
+                  <h1 className="font-bold text-xl tracking-tight leading-none text-slate-900 dark:text-white">FinControl<span className="text-blue-600">Pro</span></h1>
+                  <span className="text-[10px] font-semibold text-slate-500 tracking-wider uppercase">Personal Finance</span>
+                </div>
+              </div>
+              
+              {/* Desktop Nav */}
+              <div className="hidden md:flex items-center gap-2">
+                 {[
+                  { id: 'dashboard', label: 'Fluxo de Caixa', icon: TrendingUp },
+                  { id: 'debts', label: 'Gestão de Dívidas', icon: AlertTriangle },
+                  { id: 'calculator', label: 'Simulador Rotativo', icon: Calculator },
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all
+                      ${activeTab === tab.id 
+                        ? 'bg-slate-100 dark:bg-slate-800 text-blue-600 dark:text-blue-400' 
+                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'}`}
+                  >
+                    <tab.icon size={16} className={activeTab === tab.id ? 'stroke-[2.5px]' : ''} />
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button 
+                  onClick={() => setDarkMode(!darkMode)} 
+                  className="p-2.5 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                  aria-label="Toggle Dark Mode"
+                >
+                  {darkMode ? <Sun size={20} className="text-amber-400" /> : <Moon size={20} />}
+                </button>
+                <div className="md:hidden">
+                  <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 text-slate-600 dark:text-slate-300">
+                    {mobileMenuOpen ? <X /> : <Menu />}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          {/* Mobile Nav */}
+          {mobileMenuOpen && (
+             <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <div className="px-4 pt-2 pb-4 space-y-1">
+                   {[
+                    { id: 'dashboard', label: 'Fluxo de Caixa', icon: TrendingUp },
+                    { id: 'debts', label: 'Gestão de Dívidas', icon: AlertTriangle },
+                    { id: 'calculator', label: 'Simulador Rotativo', icon: Calculator },
+                  ].map(tab => (
+                    <button
+                      key={tab.id}
+                      onClick={() => { setActiveTab(tab.id); setMobileMenuOpen(false); }}
+                      className={`flex w-full items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium transition-all
+                        ${activeTab === tab.id 
+                          ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' 
+                          : 'text-slate-500 dark:text-slate-400'}`}
+                    >
+                      <tab.icon size={18} />
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+             </div>
+          )}
+        </nav>
+
+        {/* Conteúdo Principal */}
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
+           <div className="animate-in fade-in zoom-in-95 duration-500">
+              {activeTab === 'dashboard' && <Dashboard />}
+              {activeTab === 'debts' && <DebtManager />}
+              {activeTab === 'calculator' && <RotativoCalculator />}
+           </div>
+        </main>
+
+        <footer className="border-t border-slate-200 dark:border-slate-800 mt-auto bg-white dark:bg-slate-900 py-8">
+           <div className="max-w-7xl mx-auto px-4 text-center">
+             <p className="text-slate-400 text-sm">FinControl Pro © 2024. Sua liberdade financeira começa aqui.</p>
+           </div>
+        </footer>
+      </div>
+    </div>
+  );
+}
